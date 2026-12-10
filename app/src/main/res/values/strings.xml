@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Amixer</string>
+    <string name="a11y_label">Amixer volume keys</string>
+    <string name="a11y_description">Lets Amixer replace the system volume panel and know which app is on screen. It never reads screen content.</string>
+</resources>

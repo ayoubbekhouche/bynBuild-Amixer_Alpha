@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Amixer</string>
+    <string name="a11y_label">أزرار صوت Amixer</string>
+    <string name="a11y_description">تتيح لـ Amixer استبدال شريط الصوت الافتراضي ومعرفة التطبيق المعروض على الشاشة. لا تقرأ محتوى الشاشة أبدًا.</string>
+</resources>
