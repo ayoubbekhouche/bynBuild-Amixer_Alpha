@@ -1,6 +1,10 @@
 package com.amixer.app
 
+import android.Manifest
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
@@ -306,6 +310,30 @@ object PerApp {
         return seen.values.sortedBy { if (it.pkg == fg) 0 else 1 }
     }
 
+    // Foreground app: from the accessibility service, or from Shizuku when it is not running.
+    fun foregroundPkg(c: Context): String? {
+        KeyService.foreground?.let { return it }
+        if (!Sh.ready()) return null
+        val (code, out) = Sh.run("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | head -n 1")
+        if (code != 0) return null
+        return Regex("""\bu\d+\s+([A-Za-z0-9_.]+)/""").find(out)?.groupValues?.get(1)
+    }
+
+    // Apps shown in the floating panel: the app you are inside + every app playing sound.
+    fun panelApps(c: Context): List<AppAudio> {
+        val active = activeApps(c)
+        val fg = foregroundPkg(c) ?: return active
+        if (fg == c.packageName || active.any { it.pkg == fg }) return active
+        if (fg == "android" || fg == "com.android.systemui") return active
+        val pm = c.packageManager
+        val home = pm.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
+        if (fg == home) return active
+        return try {
+            val label = pm.getApplicationLabel(pm.getApplicationInfo(fg, 0)).toString()
+            listOf(AppAudio(fg, label, pm.getPackageUid(fg, 0))) + active
+        } catch (_: Throwable) { active }
+    }
+
     fun setVolume(c: Context, pkg: String, vol: Float): Boolean {
         val uid = try { c.packageManager.getPackageUid(pkg, 0) } catch (_: Throwable) { return false }
         var ok = false
@@ -328,5 +356,36 @@ object PerApp {
             val target = proxyOf(conf) ?: continue
             invokeSetVolume(target, v)
         }
+    }
+}
+
+// ───────────── Accessibility service helper (works without opening the app) ─────────────
+object Access {
+    private fun comp(c: Context) = ComponentName(c, KeyService::class.java).flattenToString()
+
+    fun isOn(c: Context): Boolean {
+        val cur = Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+        return cur.split(':').contains(comp(c))
+    }
+
+    fun enable(c: Context): Boolean {
+        if (isOn(c)) return true
+        val cur = Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+        val n = if (cur.isBlank()) comp(c) else cur + ":" + comp(c)
+        return try {
+            Settings.Secure.putString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, n) &&
+                Settings.Secure.putString(c.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, "1")
+        } catch (_: Throwable) { false }
+    }
+
+    // Runs every time the background service starts, so nothing needs to be opened by hand.
+    fun autoSetup(c: Context) {
+        if (!Sh.ready()) return
+        val p = c.packageName
+        if (c.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) {
+            Sh.run("pm grant $p android.permission.WRITE_SECURE_SETTINGS")
+        }
+        if (!Settings.canDrawOverlays(c)) Sh.run("appops set $p SYSTEM_ALERT_WINDOW allow")
+        if (Prefs.bool(c, "replace", true) && !isOn(c)) enable(c)
     }
 }

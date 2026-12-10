@@ -70,7 +70,7 @@ class UiPrefs(private val c: Context) {
         private set
     var hide by mutableStateOf(Prefs.float(c, "hide", 3f))
         private set
-    var replace by mutableStateOf(Prefs.bool(c, "replace", false))
+    var replace by mutableStateOf(Prefs.bool(c, "replace", true))
         private set
     var autoShow by mutableStateOf(Prefs.bool(c, "auto", true))
         private set

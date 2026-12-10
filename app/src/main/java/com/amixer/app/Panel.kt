@@ -102,6 +102,8 @@ class Panel(private val ctx: Context) {
     private var apps: List<AppAudio> = emptyList()
     private val pills = LinkedHashMap<Int, PillView>()
     private val hideRun = Runnable { dismiss() }
+    private var appKey = ""
+    private var loading = false
 
     fun show(stream: Int) {
         Str.isAr = Prefs.arabic(ctx)
@@ -113,6 +115,25 @@ class Panel(private val ctx: Context) {
             refresh()
         }
         schedule()
+        loadApps()
+    }
+
+    // Finds the app you are in and every app playing sound, then adds a slider for each.
+    private fun loadApps() {
+        if (loading) return
+        loading = true
+        Bg.io.execute {
+            val l = try { PerApp.panelApps(ctx) } catch (_: Throwable) { emptyList() }
+            h.post {
+                loading = false
+                if (root == null) return@post
+                val key = l.joinToString(",") { it.pkg }
+                if (key == appKey || pills.values.any { it.touching }) return@post
+                appKey = key
+                apps = l
+                render()
+            }
+        }
     }
 
     fun refresh() {
@@ -217,9 +238,9 @@ class Panel(private val ctx: Context) {
         }
 
         val shown = if (expanded) Aud.STREAMS else Aud.STREAMS.filter { it.id == focusStream }
-        for (s in shown) column(Str.t(s.key), streamPill(s), null, expanded && apps.isNotEmpty())
+        for (s in shown) column(Str.t(s.key), streamPill(s), null, apps.isNotEmpty())
 
-        if (expanded) {
+        run {
             for (a in apps) {
                 val p = PillView(ctx)
                 p.fillColor = fill
@@ -251,17 +272,6 @@ class Panel(private val ctx: Context) {
         more.setOnClickListener {
             expanded = !expanded
             schedule()
-            if (expanded) {
-                Bg.io.execute {
-                    val l = PerApp.activeApps(ctx)
-                    h.post {
-                        if (root != null && expanded) {
-                            apps = l
-                            render()
-                        }
-                    }
-                }
-            }
             render()
         }
         row.addView(more, LinearLayout.LayoutParams(ctx.dp(40), ctx.dp(40)).apply {

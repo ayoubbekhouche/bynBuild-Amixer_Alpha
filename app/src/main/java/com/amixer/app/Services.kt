@@ -38,7 +38,7 @@ class VolumeService : Service() {
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             val stream = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1)
-            if (KeyService.running && Prefs.bool(c, "replace", false)) {
+            if (KeyService.running && Prefs.bool(c, "replace", true)) {
                 PanelHost.refresh()
             } else if (Prefs.bool(c, "auto", true)) {
                 PanelHost.show(c, stream)
@@ -79,6 +79,7 @@ class VolumeService : Service() {
         try {
             Aud.am(this).registerAudioPlaybackCallback(playback, Handler(Looper.getMainLooper()))
         } catch (_: Throwable) { }
+        Bg.io.execute { try { Access.autoSetup(applicationContext) } catch (_: Throwable) { } }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
@@ -116,7 +117,7 @@ class KeyService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        if (!Prefs.bool(this, "replace", false)) return false
+        if (!Prefs.bool(this, "replace", true)) return false
         val code = event.keyCode
         if (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN) return false
         if (event.action == KeyEvent.ACTION_DOWN) {
