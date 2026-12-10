@@ -77,14 +77,14 @@ class UiPrefs(private val c: Context) {
     var service by mutableStateOf(Prefs.bool(c, "service", true))
         private set
 
-    fun setLang(v: String) { lang = v; Prefs.setStr(c, "lang", v) }
-    fun setTheme(v: String) { theme = v; Prefs.setStr(c, "theme", v) }
-    fun setBar(v: Int) { bar = v; Prefs.setInt(c, "bar", v) }
-    fun setSide(v: String) { side = v; Prefs.setStr(c, "side", v) }
-    fun setHide(v: Float) { hide = v; Prefs.setFloat(c, "hide", v) }
-    fun setReplace(v: Boolean) { replace = v; Prefs.setBool(c, "replace", v) }
-    fun setAutoShow(v: Boolean) { autoShow = v; Prefs.setBool(c, "auto", v) }
-    fun setService(v: Boolean) { service = v; Prefs.setBool(c, "service", v) }
+    fun putLang(v: String) { lang = v; Prefs.setStr(c, "lang", v) }
+    fun putTheme(v: String) { theme = v; Prefs.setStr(c, "theme", v) }
+    fun putBar(v: Int) { bar = v; Prefs.setInt(c, "bar", v) }
+    fun putSide(v: String) { side = v; Prefs.setStr(c, "side", v) }
+    fun putHide(v: Float) { hide = v; Prefs.setFloat(c, "hide", v) }
+    fun putReplace(v: Boolean) { replace = v; Prefs.setBool(c, "replace", v) }
+    fun putAutoShow(v: Boolean) { autoShow = v; Prefs.setBool(c, "auto", v) }
+    fun putService(v: Boolean) { service = v; Prefs.setBool(c, "service", v) }
 }
 
 class PermState(
@@ -503,9 +503,9 @@ class MainActivity : ComponentActivity() {
         ) {
             Text(T("tab_style"), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
             Text(T("language"), style = MaterialTheme.typography.titleSmall)
-            Chips(ui.lang, listOf("system" to T("system"), "ar" to "العربية", "en" to "English")) { ui.setLang(it) }
+            Chips(ui.lang, listOf("system" to T("system"), "ar" to "العربية", "en" to "English")) { ui.putLang(it) }
             Text(T("theme"), style = MaterialTheme.typography.titleSmall)
-            Chips(ui.theme, listOf("system" to T("system"), "dark" to T("dark"), "light" to T("light"))) { ui.setTheme(it) }
+            Chips(ui.theme, listOf("system" to T("system"), "dark" to T("dark"), "light" to T("light"))) { ui.putTheme(it) }
 
             Text(T("colors"), style = MaterialTheme.typography.titleSmall)
             Card(Modifier.fillMaxWidth()) {
@@ -523,16 +523,16 @@ class MainActivity : ComponentActivity() {
                             }) { Text(T("preview")) }
                         }
                     }
-                    ColorPicker(ui.bar) { ui.setBar(it) }
+                    ColorPicker(ui.bar) { ui.putBar(it) }
                 }
             }
 
             Text(T("panel_side"), style = MaterialTheme.typography.titleSmall)
-            Chips(ui.side, listOf("left" to T("left"), "right" to T("right"))) { ui.setSide(it) }
+            Chips(ui.side, listOf("left" to T("left"), "right" to T("right"))) { ui.putSide(it) }
 
             Text(T("hide_after") + ": " + ui.hide.roundToInt() + " " + T("sec"), style = MaterialTheme.typography.titleSmall)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Slider(value = ui.hide, onValueChange = { ui.setHide(it.roundToInt().toFloat()) }, valueRange = 2f..10f)
+                Slider(value = ui.hide, onValueChange = { ui.putHide(it.roundToInt().toFloat()) }, valueRange = 2f..10f)
             }
 
             Text(T("behavior"), style = MaterialTheme.typography.titleSmall)
@@ -544,19 +544,19 @@ class MainActivity : ComponentActivity() {
                             Text(T("replace_desc"), style = MaterialTheme.typography.bodySmall)
                         }
                         Switch(checked = ui.replace, onCheckedChange = {
-                            ui.setReplace(it)
+                            ui.putReplace(it)
                             if (it) enableAccessibility()
                             tick++
                         })
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(T("auto_show"), Modifier.weight(1f))
-                        Switch(checked = ui.autoShow, onCheckedChange = { ui.setAutoShow(it) })
+                        Switch(checked = ui.autoShow, onCheckedChange = { ui.putAutoShow(it) })
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(T("svc_on"), Modifier.weight(1f))
                         Switch(checked = ui.service, onCheckedChange = {
-                            ui.setService(it)
+                            ui.putService(it)
                             if (it) VolumeService.start(this@MainActivity) else VolumeService.stop(this@MainActivity)
                         })
                     }
