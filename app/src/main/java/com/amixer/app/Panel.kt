@@ -81,12 +81,12 @@ class HSlider(ctx: Context) : View(ctx) {
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         val d = resources.displayMetrics.density
-        val bh = minOf(h, 40f * d)
+        val bh = minOf(h, 26f * d)
         val top = (h - bh) / 2f
-        val tw = 4f * d
-        val gap = 5f * d
+        val tw = 3f * d
+        val gap = 4f * d
         val big = bh / 2f
-        val small = 4f * d
+        val small = 3f * d
         val a = if (isEnabled) 255 else 90
         val cx = tw / 2f + value * (w - tw)
         val fillEnd = cx - tw / 2f - gap
@@ -104,16 +104,16 @@ class HSlider(ctx: Context) : View(ctx) {
             fillPaint(pal.track, a)
             c.drawPath(path, paint)
         }
-        rect.set(cx - tw / 2f, 0f, cx + tw / 2f, h)
+        rect.set(cx - tw / 2f, top - 2f * d, cx + tw / 2f, top + bh + 2f * d)
         fillPaint(pal.fill, a)
         c.drawRoundRect(rect, tw / 2f, tw / 2f, paint)
         c.restore()
 
         val ic = icon ?: return
-        val ixU = w - 28f * d
+        val ixU = w - 19f * d
         val covered = fillEnd > ixU
         val ix = if (rtl) w - ixU else ixU
-        val half = (12f * d).toInt()
+        val half = (9f * d).toInt()
         ic.setBounds((ix - half).toInt(), (h / 2f - half).toInt(), (ix + half).toInt(), (h / 2f + half).toInt())
         if (tintIcon) ic.setTint(if (covered) pal.onFill else pal.onTrack)
         ic.alpha = a
@@ -123,7 +123,7 @@ class HSlider(ctx: Context) : View(ctx) {
     private fun upd(x: Float, done: Boolean) {
         val w = width.toFloat()
         if (w <= 0f) return
-        val tw = 4f * resources.displayMetrics.density
+        val tw = 3f * resources.displayMetrics.density
         val xx = if (rtl) w - x else x
         value = ((xx - tw / 2f) / (w - tw)).coerceIn(0f, 1f)
         onChange?.invoke(value, done)
@@ -309,7 +309,7 @@ class Panel(private val ctx: Context) {
 
         val col = LinearLayout(ctx)
         col.orientation = LinearLayout.VERTICAL
-        col.setPadding(dp(24), dp(28), dp(24), dp(16) + navBar())
+        col.setPadding(dp(16), dp(16), dp(16), dp(10) + navBar())
 
         // Header: what is playing and where, plus the output switcher button.
         val head = LinearLayout(ctx)
@@ -317,20 +317,20 @@ class Panel(private val ctx: Context) {
         val texts = LinearLayout(ctx)
         texts.orientation = LinearLayout.VERTICAL
         val p = playing
-        texts.addView(tv(if (p != null) Str.t("playing_on").replace("%1", p) else Str.t("audio_output"), 16f, pal.muted))
-        val devTitle = tv(route.title(), 22f, pal.label, true)
-        devTitle.setPaddingRelative(0, dp(4), 0, 0)
+        texts.addView(tv(if (p != null) Str.t("playing_on").replace("%1", p) else Str.t("audio_output"), 12f, pal.muted))
+        val devTitle = tv(route.title(), 15f, pal.label, true)
+        devTitle.setPaddingRelative(0, dp(2), 0, 0)
         texts.addView(devTitle)
         head.addView(texts, LinearLayout.LayoutParams(0, WC, 1f))
         head.addView(
-            iconButton(if (route.isPhone) R.drawable.ic_speaker else R.drawable.ic_headphones, pal.fill, pal.onFill, 64, 20) {
+            iconButton(if (route.isPhone) R.drawable.ic_speaker else R.drawable.ic_headphones, pal.fill, pal.onFill, 40, 14) {
                 Out.switcher(ctx); dismiss()
-            }, LinearLayout.LayoutParams(dp(64), dp(64)))
+            }, LinearLayout.LayoutParams(dp(40), dp(40)))
         col.addView(head)
 
         for (s in Aud.STREAMS) {
-            val label = tv(Str.t(s.key), 20f, pal.label)
-            label.setPaddingRelative(dp(2), dp(22), 0, dp(8))
+            val label = tv(Str.t(s.key), 13f, pal.label)
+            label.setPaddingRelative(dp(2), dp(10), 0, dp(2))
             col.addView(label)
             val muted = s.id == AudioManager.STREAM_NOTIFICATION && am.ringerMode != AudioManager.RINGER_MODE_NORMAL
             val row = LinearLayout(ctx)
@@ -347,12 +347,12 @@ class Panel(private val ctx: Context) {
                 if (done && s.id == AudioManager.STREAM_RING) h.post { render() }
             }
             sliders[s.id] = sl
-            row.addView(sl, LinearLayout.LayoutParams(0, dp(52), 1f))
+            row.addView(sl, LinearLayout.LayoutParams(0, dp(36), 1f))
             if (s.id == AudioManager.STREAM_MUSIC) {
-                val lp = LinearLayout.LayoutParams(dp(52), dp(52))
-                lp.marginStart = dp(10)
+                val lp = LinearLayout.LayoutParams(dp(36), dp(36))
+                lp.marginStart = dp(8)
                 row.addView(
-                    iconButton(if (appsOpen) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, pal.track, pal.onTrack, 52, 16) {
+                    iconButton(if (appsOpen) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, pal.track, pal.onTrack, 36, 12) {
                         appsOpen = !appsOpen
                         schedule()
                         render()
@@ -363,13 +363,13 @@ class Panel(private val ctx: Context) {
             if (muted) {
                 val info = LinearLayout(ctx)
                 info.gravity = Gravity.CENTER_VERTICAL
-                info.setPaddingRelative(dp(4), dp(10), 0, 0)
+                info.setPaddingRelative(dp(4), dp(6), 0, 0)
                 val ic = ImageView(ctx)
                 ic.setImageResource(R.drawable.ic_info)
                 ic.setColorFilter(pal.muted)
-                info.addView(ic, LinearLayout.LayoutParams(dp(22), dp(22)))
-                val msg = tv(Str.t("ring_muted"), 14f, pal.muted)
-                msg.setPaddingRelative(dp(10), 0, 0, 0)
+                info.addView(ic, LinearLayout.LayoutParams(dp(16), dp(16)))
+                val msg = tv(Str.t("ring_muted"), 12f, pal.muted)
+                msg.setPaddingRelative(dp(6), 0, 0, 0)
                 info.addView(msg)
                 col.addView(info)
             }
@@ -383,43 +383,43 @@ class Panel(private val ctx: Context) {
             b.setImageResource(res)
             b.setColorFilter(pal.onTrack)
             b.scaleType = ImageView.ScaleType.CENTER_INSIDE
-            b.setPadding(0, dp(18), 0, dp(18))
-            b.background = bg(pal.track, dp(32))
+            b.setPadding(0, dp(10), 0, dp(10))
+            b.background = bg(pal.track, dp(22))
             b.setOnClickListener { click() }
-            c.addView(b, LinearLayout.LayoutParams(MP, dp(64)))
-            val t = tv(label, 14f, pal.muted)
+            c.addView(b, LinearLayout.LayoutParams(MP, dp(44)))
+            val t = tv(label, 11f, pal.muted)
             t.gravity = Gravity.CENTER
-            t.setPadding(0, dp(8), 0, 0)
+            t.setPadding(0, dp(4), 0, 0)
             c.addView(t, LinearLayout.LayoutParams(MP, WC))
             return c
         }
         val pills = LinearLayout(ctx)
-        pills.setPadding(0, dp(26), 0, 0)
+        pills.setPadding(0, dp(14), 0, 0)
         val lp1 = LinearLayout.LayoutParams(0, WC, 1f)
-        lp1.marginEnd = dp(8)
+        lp1.marginEnd = dp(6)
         pills.addView(pill(R.drawable.ic_devices, Str.t("out_switch")) { Out.switcher(ctx); dismiss() }, lp1)
         val lp2 = LinearLayout.LayoutParams(0, WC, 1f)
-        lp2.marginStart = dp(8)
+        lp2.marginStart = dp(6)
         pills.addView(pill(R.drawable.ic_tune, Str.t("sound_settings")) { Out.sound(ctx); dismiss() }, lp2)
         col.addView(pills)
 
         // Settings / Done.
         val bottom = LinearLayout(ctx)
         bottom.gravity = Gravity.CENTER_VERTICAL
-        bottom.setPadding(0, dp(24), 0, 0)
-        val st = tv(Str.t("settings"), 17f, pal.fill, true)
+        bottom.setPadding(0, dp(14), 0, 0)
+        val st = tv(Str.t("settings"), 14f, pal.fill, true)
         st.gravity = Gravity.CENTER
-        st.setPadding(dp(26), dp(14), dp(26), dp(14))
+        st.setPadding(dp(18), dp(8), dp(18), dp(8))
         val stroke = GradientDrawable()
-        stroke.cornerRadius = dp(26).toFloat()
+        stroke.cornerRadius = dp(18).toFloat()
         stroke.setColor(Color.TRANSPARENT)
-        stroke.setStroke(dp(2), pal.fill)
+        stroke.setStroke(dp(1), pal.fill)
         st.background = stroke
         st.setOnClickListener { Out.app(ctx); dismiss() }
-        val dn = tv(Str.t("done"), 17f, pal.onFill, true)
+        val dn = tv(Str.t("done"), 14f, pal.onFill, true)
         dn.gravity = Gravity.CENTER
-        dn.setPadding(dp(30), dp(14), dp(30), dp(14))
-        dn.background = bg(pal.fill, dp(26))
+        dn.setPadding(dp(22), dp(8), dp(22), dp(8))
+        dn.background = bg(pal.fill, dp(18))
         dn.setOnClickListener { dismiss() }
         bottom.addView(st)
         bottom.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
@@ -430,29 +430,30 @@ class Panel(private val ctx: Context) {
         scroll.isVerticalScrollBarEnabled = false
         scroll.addView(col)
         val sheet = FrameLayout(ctx)
-        val rad = dp(40).toFloat()
+        val rad = dp(28).toFloat()
         val sheetBg = GradientDrawable()
         sheetBg.cornerRadii = floatArrayOf(rad, rad, rad, rad, 0f, 0f, 0f, 0f)
         sheetBg.setColor(pal.sheet)
         sheet.background = sheetBg
         sheet.isClickable = true
         sheet.addView(scroll)
-        r.addView(sheet, FrameLayout.LayoutParams(MP, WC))
+        val sw = minOf(ctx.resources.displayMetrics.widthPixels, dp(340))
+        r.addView(sheet, FrameLayout.LayoutParams(sw, WC, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM))
     }
 
     // Per-app sliders, shown under Media when the arrow is opened.
     private fun addApps(col: LinearLayout, pal: Pal.P, rtl: Boolean) {
         if (apps.isEmpty()) {
-            val t = tv(Str.t(if (Sh.ready()) "no_apps" else "apps_need_shizuku"), 14f, pal.muted)
-            t.setPaddingRelative(dp(4), dp(10), 0, dp(2))
+            val t = tv(Str.t(if (Sh.ready()) "no_apps" else "apps_need_shizuku"), 12f, pal.muted)
+            t.setPaddingRelative(dp(4), dp(6), 0, dp(2))
             col.addView(t)
             return
         }
         for (a in apps) {
-            val name = tv(a.label, 14f, pal.muted)
+            val name = tv(a.label, 12f, pal.muted)
             name.maxLines = 1
             name.ellipsize = TextUtils.TruncateAt.END
-            name.setPaddingRelative(dp(4), dp(14), 0, dp(4))
+            name.setPaddingRelative(dp(4), dp(8), 0, dp(2))
             col.addView(name)
             val sl = HSlider(ctx)
             sl.pal = pal
@@ -470,7 +471,7 @@ class Panel(private val ctx: Context) {
                 schedule()
             }
             appSliders.add(sl)
-            col.addView(sl, LinearLayout.LayoutParams(MP, dp(48)))
+            col.addView(sl, LinearLayout.LayoutParams(MP, dp(32)))
         }
     }
 }
