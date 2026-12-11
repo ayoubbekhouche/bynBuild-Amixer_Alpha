@@ -23,6 +23,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import kotlin.math.roundToInt
 import androidx.core.content.ContextCompat
 
 // Horizontal slider in the Android 17 style: filled pill, thin thumb bar, light track with an icon.
@@ -195,10 +196,11 @@ class VSlider(ctx: Context) : View(ctx) {
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         val d = resources.displayMetrics.density
-        val bw = minOf(w, 30f * d)
+        val scale = Prefs.float(context, "bar_size", 1f).coerceIn(0.5f, 2.5f)
+        val bw = minOf(w, 30f * d * scale)
         val left = (w - bw) / 2f
-        val tw = 3f * d
-        val gap = 3f * d
+        val tw = 3f * d * scale
+        val gap = 3f * d * scale
         val big = bw / 2f
         val small = 3f * d
         val a = if (isEnabled) 255 else 90
@@ -234,7 +236,7 @@ class VSlider(ctx: Context) : View(ctx) {
     private fun upd(y: Float, done: Boolean) {
         val h = height.toFloat()
         if (h <= 0f) return
-        val tw = 3f * resources.displayMetrics.density
+        val tw = 3f * resources.displayMetrics.density * Prefs.float(context, "bar_size", 1f).coerceIn(0.5f, 2.5f)
         value = (1f - (y - tw / 2f) / (h - tw)).coerceIn(0f, 1f)
         onChange?.invoke(value, done)
     }
@@ -416,7 +418,8 @@ class Panel(private val ctx: Context) {
         lastRoute = route.title()
         r.layoutDirection = View.LAYOUT_DIRECTION_LTR
         val primary = Aud.primaryStream(ctx)
-        val sh = minOf(dp(110), (ctx.resources.displayMetrics.heightPixels * 0.28f).toInt())
+        val scale = Prefs.float(ctx, "bar_size", 1f).coerceIn(0.5f, 2.5f)
+        val sh = minOf(dp((110f * scale).roundToInt()), (ctx.resources.displayMetrics.heightPixels * 0.28f).toInt())
 
         val col = LinearLayout(ctx)
         col.orientation = LinearLayout.VERTICAL
@@ -427,7 +430,7 @@ class Panel(private val ctx: Context) {
         cols.orientation = LinearLayout.HORIZONTAL
 
         fun addCol(sl: VSlider) {
-            val lp = LinearLayout.LayoutParams(dp(32), sh)
+            val lp = LinearLayout.LayoutParams(dp((32f * scale).roundToInt()), sh)
             lp.marginStart = dp(2)
             lp.marginEnd = dp(2)
             cols.addView(sl, lp)

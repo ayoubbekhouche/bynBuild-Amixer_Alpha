@@ -74,6 +74,8 @@ class UiPrefs(private val c: Context) {
         private set
     var hide by mutableStateOf(Prefs.float(c, "hide", 3f))
         private set
+    var barSize by mutableStateOf(Prefs.float(c, "bar_size", 1f).coerceIn(0.5f, 2.5f))
+        private set
     var replace by mutableStateOf(Prefs.bool(c, "replace", true))
         private set
     var autoShow by mutableStateOf(Prefs.bool(c, "auto", true))
@@ -86,6 +88,7 @@ class UiPrefs(private val c: Context) {
     fun putBar(v: Int) { bar = v; Prefs.setBar(c, v) }
     fun putSide(v: String) { side = v; Prefs.setStr(c, "side", v) }
     fun putHide(v: Float) { hide = v; Prefs.setFloat(c, "hide", v) }
+    fun putBarSize(v: Float) { barSize = v.coerceIn(0.5f, 2.5f); Prefs.setFloat(c, "bar_size", barSize); PanelHost.reload() }
     fun putReplace(v: Boolean) { replace = v; Prefs.setBool(c, "replace", v) }
     fun putAutoShow(v: Boolean) { autoShow = v; Prefs.setBool(c, "auto", v) }
     fun putService(v: Boolean) { service = v; Prefs.setBool(c, "service", v) }
@@ -597,6 +600,21 @@ class MainActivity : ComponentActivity() {
 
             Text(T("panel_side"), style = MaterialTheme.typography.titleSmall)
             Chips(ui.side, listOf("left" to T("left"), "right" to T("right"))) { ui.putSide(it) }
+
+            Text(T("bar_size") + ": " + when {
+                ui.barSize < 0.8f -> T("size_very_small")
+                ui.barSize < 1.2f -> T("size_small")
+                ui.barSize < 1.8f -> T("size_medium")
+                ui.barSize < 2.3f -> T("size_large")
+                else -> T("size_very_large")
+            }, style = MaterialTheme.typography.titleSmall)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Slider(value = ui.barSize, onValueChange = { ui.putBarSize(it) }, valueRange = 0.5f..2.5f)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(T("size_very_small"), style = MaterialTheme.typography.labelSmall)
+                Text(T("size_very_large"), style = MaterialTheme.typography.labelSmall)
+            }
 
             Text(T("hide_after") + ": " + ui.hide.roundToInt() + " " + T("sec"), style = MaterialTheme.typography.titleSmall)
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
