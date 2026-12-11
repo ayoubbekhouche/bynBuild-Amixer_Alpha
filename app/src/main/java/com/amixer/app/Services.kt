@@ -11,6 +11,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.AudioPlaybackConfiguration
 import android.os.Build
@@ -52,6 +54,18 @@ class VolumeService : Service() {
         }
     }
 
+    // Headphones connected / disconnected: refresh the panel and re-apply the levels saved for that output.
+    private val devices = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>?) = changed()
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>?) = changed()
+        private fun changed() {
+            PanelHost.reload()
+            Handler(Looper.getMainLooper()).postDelayed({
+                Bg.io.execute { try { PerApp.applySaved(applicationContext) } catch (_: Throwable) { } }
+            }, 900)
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -79,6 +93,9 @@ class VolumeService : Service() {
         try {
             Aud.am(this).registerAudioPlaybackCallback(playback, Handler(Looper.getMainLooper()))
         } catch (_: Throwable) { }
+        try {
+            Aud.am(this).registerAudioDeviceCallback(devices, Handler(Looper.getMainLooper()))
+        } catch (_: Throwable) { }
         Bg.io.execute { try { Access.autoSetup(applicationContext) } catch (_: Throwable) { } }
     }
 
@@ -87,6 +104,7 @@ class VolumeService : Service() {
     override fun onDestroy() {
         try { unregisterReceiver(receiver) } catch (_: Throwable) { }
         try { Aud.am(this).unregisterAudioPlaybackCallback(playback) } catch (_: Throwable) { }
+        try { Aud.am(this).unregisterAudioDeviceCallback(devices) } catch (_: Throwable) { }
         super.onDestroy()
     }
 }

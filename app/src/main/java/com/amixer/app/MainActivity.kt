@@ -6,6 +6,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -25,6 +27,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -64,7 +68,7 @@ class UiPrefs(private val c: Context) {
         private set
     var theme by mutableStateOf(Prefs.str(c, "theme", "system"))
         private set
-    var bar by mutableStateOf(Prefs.barColor(c))
+    var bar by mutableStateOf(Prefs.bar(c))
         private set
     var side by mutableStateOf(Prefs.str(c, "side", "right"))
         private set
@@ -79,7 +83,7 @@ class UiPrefs(private val c: Context) {
 
     fun putLang(v: String) { lang = v; Prefs.setStr(c, "lang", v) }
     fun putTheme(v: String) { theme = v; Prefs.setStr(c, "theme", v) }
-    fun putBar(v: Int) { bar = v; Prefs.setInt(c, "bar", v) }
+    fun putBar(v: Int) { bar = v; Prefs.setBar(c, v) }
     fun putSide(v: String) { side = v; Prefs.setStr(c, "side", v) }
     fun putHide(v: Float) { hide = v; Prefs.setFloat(c, "hide", v) }
     fun putReplace(v: Boolean) { replace = v; Prefs.setBool(c, "replace", v) }
@@ -93,38 +97,57 @@ class PermState(
 )
 
 @Composable
-fun PillBar(value: Float, icon: String, fill: Int, onChange: (Float, Boolean) -> Unit) {
-    val track = if (LocalDark.current) 0xFF3B3558.toInt() else 0xFFDAD3F0.toInt()
+fun HBar(
+    value: Float, iconRes: Int?, appIcon: Drawable?, enabled: Boolean, bar: Int,
+    onChange: (Float, Boolean) -> Unit
+) {
+    val dark = LocalDark.current
+    val rtl = LocalAr.current
+    val pal = remember(dark, bar) { Pal.of(dark, bar) }
     AndroidView(
-        modifier = Modifier.size(64.dp, 200.dp),
-        factory = { PillView(it) },
+        modifier = Modifier.fillMaxWidth().height(52.dp),
+        factory = { HSlider(it) },
         update = { v ->
-            v.fillColor = fill
-            v.trackColor = track
-            v.icon = icon
+            v.pal = pal
+            v.rtl = rtl
+            v.isEnabled = enabled
             v.onChange = onChange
+            if (appIcon != null) v.setAppIcon(appIcon) else if (iconRes != null) v.setIconRes(iconRes)
             if (!v.touching) v.value = value
         }
     )
 }
 
 @Composable
+fun RoundBtn(res: Int, back: Int, tint: Int, size: Int, radius: Int, onClick: () -> Unit) {
+    Box(
+        Modifier.size(size.dp).clip(RoundedCornerShape(radius.dp)).background(Color(back)).clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(painterResource(res), contentDescription = null, tint = Color(tint), modifier = Modifier.size((size * 0.46f).dp))
+    }
+}
+
+@Composable
 fun ColorPicker(color: Int, onColor: (Int) -> Unit) {
-    val presets = listOf(0xFF8E6CFF, 0xFF3D8BFF, 0xFF00C2A8, 0xFF4CD964, 0xFFFFC53D, 0xFFFF8A3D, 0xFFFF4D6D, 0xFFFFFFFF)
+    val dark = LocalDark.current
+    val presets = listOf(0L, 0xFF8E6CFF, 0xFF3D8BFF, 0xFF00C2A8, 0xFF4CD964, 0xFFFFC53D, 0xFFFF8A3D, 0xFFFF4D6D, 0xFFFFFFFF)
         .map { it.toInt() }
+    val eff = if (color == 0) Pal.defaultFill(dark) else color
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         for (p in presets) {
+            val shown = if (p == 0) Pal.defaultFill(dark) else p
             Box(
-                Modifier.size(38.dp).clip(CircleShape).background(Color(p))
+                Modifier.size(38.dp).clip(CircleShape).background(Color(shown))
                     .border(if (p == color) 3.dp else 1.dp,
                         if (p == color) MaterialTheme.colorScheme.onSurface else Color.Gray, CircleShape)
                     .clickable { onColor(p) }
             )
         }
     }
-    val r = android.graphics.Color.red(color)
-    val g = android.graphics.Color.green(color)
-    val b = android.graphics.Color.blue(color)
+    val r = android.graphics.Color.red(eff)
+    val g = android.graphics.Color.green(eff)
+    val b = android.graphics.Color.blue(eff)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column {
             Text(T("red")); Slider(value = r / 255f, onValueChange = { onColor(android.graphics.Color.rgb((it * 255).roundToInt(), g, b)) })
@@ -132,7 +155,7 @@ fun ColorPicker(color: Int, onColor: (Int) -> Unit) {
             Text(T("blue")); Slider(value = b / 255f, onValueChange = { onColor(android.graphics.Color.rgb(r, g, (it * 255).roundToInt())) })
         }
     }
-    var hex by remember(color) { mutableStateOf("%06X".format(color and 0xFFFFFF)) }
+    var hex by remember(eff) { mutableStateOf("%06X".format(eff and 0xFFFFFF)) }
     OutlinedTextField(
         value = hex,
         onValueChange = { s ->
@@ -283,19 +306,33 @@ class MainActivity : ComponentActivity() {
             c.isAppearanceLightStatusBars = !dark
             c.isAppearanceLightNavigationBars = !dark
         }
+        val pal = Pal.of(dark, ui.bar)
+        val winBg = if (dark) 0xFF10131A.toInt() else 0xFFF8F9FF.toInt()
+        SideEffect { window.setBackgroundDrawable(ColorDrawable(winBg)) }
         val colors = if (dark) darkColorScheme(
-            primary = Color(0xFF9B6BFF), background = Color(0xFF0E0B1A),
-            surface = Color(0xFF17142B), surfaceContainerHighest = Color(0xFF241F42)
+            primary = Color(pal.fill), onPrimary = Color(pal.onFill),
+            background = Color(0xFF10131A), onBackground = Color(0xFFE3E8F7),
+            surface = Color(0xFF10131A), onSurface = Color(0xFFE3E8F7),
+            surfaceVariant = Color(0xFF2E3447), onSurfaceVariant = Color(0xFFC3D0F5),
+            surfaceContainerHighest = Color(0xFF232838), secondaryContainer = Color(0xFF2E3447),
+            onSecondaryContainer = Color(0xFFE3E8F7)
         ) else lightColorScheme(
-            primary = Color(0xFF6A3DE8), background = Color(0xFFF6F3FF),
-            surface = Color(0xFFFFFFFF), surfaceContainerHighest = Color(0xFFEAE5FF)
+            primary = Color(pal.fill), onPrimary = Color(pal.onFill),
+            background = Color(0xFFF8F9FF), onBackground = Color(0xFF1D2433),
+            surface = Color(0xFFF8F9FF), onSurface = Color(0xFF1D2433),
+            surfaceVariant = Color(0xFFE1E6F4), onSurfaceVariant = Color(0xFF465C90),
+            surfaceContainerHighest = Color(0xFFE9EDF8), secondaryContainer = Color(0xFFDCE4F7),
+            onSecondaryContainer = Color(0xFF1D2433)
         )
         CompositionLocalProvider(
             LocalAr provides isAr,
             LocalDark provides dark,
             LocalLayoutDirection provides if (isAr) LayoutDirection.Rtl else LayoutDirection.Ltr
         ) {
-            MaterialTheme(colorScheme = colors) {
+            MaterialTheme(
+                colorScheme = colors,
+                shapes = Shapes(small = RoundedCornerShape(16.dp), medium = RoundedCornerShape(24.dp), large = RoundedCornerShape(32.dp))
+            ) {
                 var tab by rememberSaveable { mutableStateOf(0) }
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
@@ -325,16 +362,23 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun MixerTab(ui: UiPrefs) {
         val ctx = this
+        val dark = LocalDark.current
+        val pal = remember(dark, ui.bar) { Pal.of(dark, ui.bar) }
         var levels by remember { mutableStateOf(Aud.STREAMS.associate { it.id to Aud.fraction(ctx, it.id) }) }
         var touching by remember { mutableStateOf(false) }
-        var device by remember { mutableStateOf(Aud.output(ctx)) }
+        var ringer by remember { mutableIntStateOf(Aud.am(ctx).ringerMode) }
+        var route by remember { mutableStateOf(Aud.route(ctx)) }
         var apps by remember { mutableStateOf(emptyList<AppAudio>()) }
+        var open by rememberSaveable { mutableStateOf(false) }
         val ready = remember(tick) { Sh.ready() }
 
         LaunchedEffect(Unit) {
             while (true) {
-                if (!touching) levels = Aud.STREAMS.associate { it.id to Aud.fraction(ctx, it.id) }
-                device = Aud.output(ctx)
+                if (!touching) {
+                    levels = Aud.STREAMS.associate { it.id to Aud.fraction(ctx, it.id) }
+                    ringer = Aud.am(ctx).ringerMode
+                }
+                route = Aud.route(ctx)
                 delay(400)
             }
         }
@@ -345,88 +389,112 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        val playing = apps.firstOrNull()?.label
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
-            Text("Amixer", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(T("output"), style = MaterialTheme.typography.labelMedium)
-                    Text(device, style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Amixer", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f))
+                TextButton(onClick = { ui.putTheme(if (dark) "light" else "dark") }) {
+                    Text(if (dark) "☀️" else "🌙", style = MaterialTheme.typography.headlineSmall)
                 }
             }
-            Text(T("volumes"), style = MaterialTheme.typography.titleMedium)
-            Card(Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()).padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp)
-                ) {
-                    for (s in Aud.STREAMS) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            PillBar(levels[s.id] ?: 0f, s.icon, ui.bar) { v, done ->
-                                touching = !done
-                                levels = levels + (s.id to v)
-                                Aud.setFraction(ctx, s.id, v)
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Text(T(s.key), style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (playing != null) T("playing_on").replace("%1", playing) else T("audio_output"),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    )
+                    Text(route.title(), style = MaterialTheme.typography.titleLarge)
+                }
+                RoundBtn(if (route.isPhone) R.drawable.ic_speaker else R.drawable.ic_headphones, pal.fill, pal.onFill, 64, 20) {
+                    Out.switcher(ctx)
+                }
+            }
+            for (s in Aud.STREAMS) {
+                val muted = s.id == AudioManager.STREAM_NOTIFICATION && ringer != AudioManager.RINGER_MODE_NORMAL
+                Text(T(s.key), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 20.dp, bottom = 6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        HBar(levels[s.id] ?: 0f, Aud.iconRes(s, ringer), null, !muted, ui.bar) { v, done ->
+                            touching = !done
+                            levels = levels + (s.id to v)
+                            Aud.setFraction(ctx, s.id, v)
+                            if (done && s.id == AudioManager.STREAM_RING) ringer = Aud.am(ctx).ringerMode
+                        }
+                    }
+                    if (s.id == AudioManager.STREAM_MUSIC) {
+                        Spacer(Modifier.width(10.dp))
+                        RoundBtn(if (open) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, pal.track, pal.onTrack, 52, 16) {
+                            open = !open
                         }
                     }
                 }
+                if (muted) {
+                    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(R.drawable.ic_info), null, Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                        Spacer(Modifier.width(8.dp))
+                        Text(T("ring_muted"), style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                    }
+                }
+                if (s.id == AudioManager.STREAM_MUSIC && open) {
+                    if (!ready) {
+                        Text(T("apps_need_shizuku"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 10.dp))
+                    } else if (apps.isEmpty()) {
+                        Text(T("no_apps"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 10.dp))
+                    } else {
+                        for (a in apps) AppBar(a, route, ui.bar)
+                    }
+                }
             }
-            Text(T("apps"), style = MaterialTheme.typography.titleMedium)
-            if (!ready) {
-                Text(T("apps_need_shizuku"))
-            } else if (apps.isEmpty()) {
-                Text(T("no_apps"))
-            } else {
-                for (a in apps) AppRow(a)
+            Spacer(Modifier.height(24.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilledTonalButton(onClick = { Out.switcher(ctx) }, modifier = Modifier.weight(1f)) { Text(T("out_switch")) }
+                FilledTonalButton(onClick = { Out.sound(ctx) }, modifier = Modifier.weight(1f)) { Text(T("sound_settings")) }
+            }
+            if (ready) {
+                OutlinedButton(
+                    onClick = { Bg.io.execute { PerApp.resetAll(ctx) } },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                ) { Text(T("reset_apps")) }
             }
             val err = PerApp.lastError
             if (ready && err != null) {
                 Text(T("apps_err") + ": " + err, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error)
+                    color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
             }
-            Text(T("apps_note"), style = MaterialTheme.typography.bodySmall)
+            Text(T("apps_note"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 12.dp))
         }
     }
 
     @Composable
-    private fun AppRow(a: AppAudio) {
+    private fun AppBar(a: AppAudio, route: Route, bar: Int) {
         val ctx = this
-        var v by remember(a.pkg) { mutableStateOf(Prefs.float(ctx, "av_${a.pkg}", 1f)) }
-        var last by remember { mutableStateOf(0L) }
-        val icon = remember(a.pkg) {
-            runCatching { packageManager.getApplicationIcon(a.pkg).toBitmap(96, 96).asImageBitmap() }.getOrNull()
-        }
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (icon != null) Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(36.dp).clip(CircleShape))
-                    Column(Modifier.weight(1f)) {
-                        Text(a.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                        if (a.pkg == KeyService.foreground) {
-                            Text(T("current_app"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                    Text("${(v * 100).roundToInt()}%")
+        var v by remember(a.pkg, route.profile) { mutableFloatStateOf(PerApp.saved(ctx, a.pkg)) }
+        var last by remember { mutableLongStateOf(0L) }
+        val icon = remember(a.pkg) { runCatching { packageManager.getApplicationIcon(a.pkg) }.getOrNull() }
+        Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(a.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                if (a.pkg == KeyService.foreground) {
+                    Text(T("current_app"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                 }
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Slider(
-                        value = v,
-                        onValueChange = { nv ->
-                            v = nv
-                            Prefs.setFloat(ctx, "av_${a.pkg}", nv)
-                            val now = System.currentTimeMillis()
-                            if (now - last > 60) {
-                                last = now
-                                Bg.io.execute { PerApp.setVolume(ctx, a.pkg, nv) }
-                            }
-                        },
-                        onValueChangeFinished = { Bg.io.execute { PerApp.setVolume(ctx, a.pkg, v) } }
-                    )
+                Text("${(v * 100).roundToInt()}%", modifier = Modifier.padding(start = 8.dp))
+            }
+            HBar(v, null, icon, true, bar) { nv, done ->
+                v = nv
+                val now = System.currentTimeMillis()
+                if (done || now - last > 60) {
+                    last = now
+                    Bg.io.execute { PerApp.setVolume(ctx, a.pkg, nv) }
                 }
+                if (done) PerApp.save(ctx, a.pkg, nv)
             }
         }
     }
@@ -511,7 +579,7 @@ class MainActivity : ComponentActivity() {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        PillBar(0.6f, "🎵", ui.bar) { _, _ -> }
+                        Box(Modifier.width(170.dp)) { HBar(0.6f, R.drawable.ic_music, null, true, ui.bar) { _, _ -> } }
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(T("bar_color"), style = MaterialTheme.typography.titleSmall)
                             Button(onClick = {

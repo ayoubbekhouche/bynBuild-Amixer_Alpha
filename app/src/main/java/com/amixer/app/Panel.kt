@@ -6,8 +6,12 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -15,76 +19,127 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
-import kotlin.math.roundToInt
+import androidx.core.content.ContextCompat
 
-// Rounded vertical "pill" slider used by the floating panel and by the app screen.
-class PillView(ctx: Context) : View(ctx) {
+// Horizontal slider in the Android 17 style: filled pill, thin thumb bar, light track with an icon.
+class HSlider(ctx: Context) : View(ctx) {
     var value = 0f
         set(v) { field = v.coerceIn(0f, 1f); invalidate() }
-    var fillColor = Color.WHITE
+    var pal: Pal.P = Pal.of(true)
         set(v) { field = v; invalidate() }
-    var trackColor = 0xFF3B3558.toInt()
-        set(v) { field = v; invalidate() }
-    var icon = "🔊"
+    var rtl = false
         set(v) { field = v; invalidate() }
     var onChange: ((Float, Boolean) -> Unit)? = null
     @Volatile var touching = false
 
+    private var icon: Drawable? = null
+    private var iconRes = 0
+    private var tintIcon = true
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val path = Path()
+    private val rect = RectF()
+    private val radii = FloatArray(8)
 
-    private fun contrast(c: Int): Int {
-        val l = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255.0
-        return if (l > 0.6) 0xFF1B1730.toInt() else Color.WHITE
+    fun setIconRes(res: Int) {
+        if (res == iconRes && tintIcon && icon != null) return
+        iconRes = res
+        tintIcon = true
+        icon = try { ContextCompat.getDrawable(context, res)?.mutate() } catch (_: Throwable) { null }
+        invalidate()
+    }
+
+    fun setAppIcon(d: Drawable?) {
+        if (icon === d && !tintIcon) return
+        iconRes = 0
+        tintIcon = false
+        icon = d
+        invalidate()
+    }
+
+    private fun fillPaint(col: Int, alpha: Int) {
+        paint.color = col
+        paint.alpha = Color.alpha(col) * alpha / 255
+    }
+
+    private fun rr(l: Float, t: Float, r: Float, b: Float, tl: Float, tr: Float, br: Float, bl: Float) {
+        radii[0] = tl; radii[1] = tl; radii[2] = tr; radii[3] = tr
+        radii[4] = br; radii[5] = br; radii[6] = bl; radii[7] = bl
+        rect.set(l, t, r, b)
+        path.reset()
+        path.addRoundRect(rect, radii, Path.Direction.CW)
     }
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        val r = w / 2f
-        path.reset()
-        path.addRoundRect(0f, 0f, w, h, r, r, Path.Direction.CW)
+        val d = resources.displayMetrics.density
+        val bh = minOf(h, 40f * d)
+        val top = (h - bh) / 2f
+        val tw = 4f * d
+        val gap = 5f * d
+        val big = bh / 2f
+        val small = 4f * d
+        val a = if (isEnabled) 255 else 90
+        val cx = tw / 2f + value * (w - tw)
+        val fillEnd = cx - tw / 2f - gap
+        val trackStart = cx + tw / 2f + gap
+
         c.save()
-        c.clipPath(path)
-        paint.color = trackColor
-        c.drawRect(0f, 0f, w, h, paint)
-        paint.color = fillColor
-        c.drawRect(0f, h * (1f - value), w, h, paint)
+        if (rtl) c.scale(-1f, 1f, w / 2f, h / 2f)
+        if (fillEnd > 0f) {
+            rr(0f, top, fillEnd, top + bh, big, small, small, big)
+            fillPaint(pal.fill, a)
+            c.drawPath(path, paint)
+        }
+        if (trackStart < w) {
+            rr(trackStart, top, w, top + bh, small, big, big, small)
+            fillPaint(pal.track, a)
+            c.drawPath(path, paint)
+        }
+        rect.set(cx - tw / 2f, 0f, cx + tw / 2f, h)
+        fillPaint(pal.fill, a)
+        c.drawRoundRect(rect, tw / 2f, tw / 2f, paint)
         c.restore()
 
-        text.textSize = w * 0.42f
-        text.color = if (value > (w * 0.9f) / h) contrast(fillColor) else contrast(trackColor)
-        c.drawText(icon, w / 2f, h - w * 0.5f + text.textSize * 0.35f, text)
-
-        text.textSize = w * 0.26f
-        text.color = if (value > 1f - (w * 0.9f) / h) contrast(fillColor) else contrast(trackColor)
-        c.drawText("${(value * 100).roundToInt()}", w / 2f, w * 0.5f + text.textSize * 0.35f, text)
+        val ic = icon ?: return
+        val ixU = w - 28f * d
+        val covered = fillEnd > ixU
+        val ix = if (rtl) w - ixU else ixU
+        val half = (12f * d).toInt()
+        ic.setBounds((ix - half).toInt(), (h / 2f - half).toInt(), (ix + half).toInt(), (h / 2f + half).toInt())
+        if (tintIcon) ic.setTint(if (covered) pal.onFill else pal.onTrack)
+        ic.alpha = a
+        ic.draw(c)
     }
 
-    private fun update(y: Float, done: Boolean) {
-        if (height <= 0) return
-        value = 1f - y / height
+    private fun upd(x: Float, done: Boolean) {
+        val w = width.toFloat()
+        if (w <= 0f) return
+        val tw = 4f * resources.displayMetrics.density
+        val xx = if (rtl) w - x else x
+        value = ((xx - tw / 2f) / (w - tw)).coerceIn(0f, 1f)
         onChange?.invoke(value, done)
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (!isEnabled) return false
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 touching = true
                 parent?.requestDisallowInterceptTouchEvent(true)
-                update(e.y, false)
+                upd(e.x, false)
             }
-            MotionEvent.ACTION_MOVE -> update(e.y, false)
+            MotionEvent.ACTION_MOVE -> upd(e.x, false)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                update(e.y, true)
+                upd(e.x, true)
                 touching = false
             }
         }
@@ -92,52 +147,67 @@ class PillView(ctx: Context) : View(ctx) {
     }
 }
 
-// Floating volume panel drawn over every app.
+// Volume panel drawn over every app, styled like the Android 17 volume sheet.
 class Panel(private val ctx: Context) {
     private val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val h = Handler(Looper.getMainLooper())
     private var root: FrameLayout? = null
-    private var expanded = false
-    private var focusStream = AudioManager.STREAM_MUSIC
+    private var appsOpen = false
     private var apps: List<AppAudio> = emptyList()
-    private val pills = LinkedHashMap<Int, PillView>()
+    private var playing: String? = null
+    private val sliders = LinkedHashMap<Int, HSlider>()
+    private val appSliders = ArrayList<HSlider>()
     private val hideRun = Runnable { dismiss() }
     private var appKey = ""
     private var loading = false
+    private var lastRinger = -1
+    private var lastRoute = ""
 
-    fun show(stream: Int) {
+    private val MP = ViewGroup.LayoutParams.MATCH_PARENT
+    private val WC = ViewGroup.LayoutParams.WRAP_CONTENT
+
+    private fun dp(v: Int) = ctx.dp(v)
+
+    fun show(@Suppress("UNUSED_PARAMETER") stream: Int) {
         Str.isAr = Prefs.arabic(ctx)
-        if (Aud.STREAMS.any { it.id == stream }) focusStream = stream
-        if (root == null) {
-            expanded = false
-            attach()
-        } else {
-            refresh()
-        }
+        if (root == null) attach() else refresh()
         schedule()
         loadApps()
     }
 
-    // Finds the app you are in and every app playing sound, then adds a slider for each.
+    private fun isTouching() = sliders.values.any { it.touching } || appSliders.any { it.touching }
+
+    // Finds the app you are in and every app playing sound, then lists them under Media.
     private fun loadApps() {
         if (loading) return
         loading = true
         Bg.io.execute {
             val l = try { PerApp.panelApps(ctx) } catch (_: Throwable) { emptyList() }
+            val p = try { PerApp.activeApps(ctx).firstOrNull()?.label } catch (_: Throwable) { null }
             h.post {
                 loading = false
                 if (root == null) return@post
-                val key = l.joinToString(",") { it.pkg }
-                if (key == appKey || pills.values.any { it.touching }) return@post
+                val key = l.joinToString(",") { it.pkg } + "|" + (p ?: "")
+                if (key == appKey || isTouching()) return@post
                 appKey = key
                 apps = l
+                playing = p
                 render()
             }
         }
     }
 
     fun refresh() {
-        for ((id, p) in pills) if (!p.touching) p.value = Aud.fraction(ctx, id)
+        if (root == null) return
+        if ((Aud.am(ctx).ringerMode != lastRinger || Aud.route(ctx).title() != lastRoute) && !isTouching()) {
+            render()
+            return
+        }
+        for ((id, s) in sliders) if (!s.touching) s.value = Aud.fraction(ctx, id)
+    }
+
+    fun reload() {
+        if (root != null && !isTouching()) render()
     }
 
     private fun schedule() {
@@ -149,32 +219,36 @@ class Panel(private val ctx: Context) {
         h.removeCallbacks(hideRun)
         val r = root ?: return
         root = null
-        pills.clear()
-        r.animate().alpha(0f).setDuration(140).withEndAction {
+        sliders.clear()
+        appSliders.clear()
+        r.animate().alpha(0f).translationY(dp(80).toFloat()).setDuration(160).withEndAction {
             try { wm.removeView(r) } catch (_: Throwable) { }
         }.start()
     }
 
+    @Suppress("DEPRECATION")
     private fun attach() {
         val r = FrameLayout(ctx)
-        r.setPadding(ctx.dp(10), ctx.dp(10), ctx.dp(10), ctx.dp(10))
         r.setOnTouchListener { _, e ->
             if (e.action == MotionEvent.ACTION_OUTSIDE) dismiss()
             false
         }
         root = r
         render()
-        val right = Prefs.str(ctx, "side", "right") == "right"
         val lp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            MP, WC,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         )
-        lp.gravity = (if (right) Gravity.END else Gravity.START) or Gravity.CENTER_VERTICAL
+        lp.gravity = Gravity.BOTTOM
+        if (Build.VERSION.SDK_INT >= 31) {
+            lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+            lp.blurBehindRadius = dp(28)
+        }
         try {
             wm.addView(r, lp)
         } catch (_: Throwable) {
@@ -182,115 +256,222 @@ class Panel(private val ctx: Context) {
             return
         }
         r.alpha = 0f
-        r.translationX = if (right) ctx.dp(40).toFloat() else -ctx.dp(40).toFloat()
-        r.animate().alpha(1f).translationX(0f).setDuration(180).start()
+        r.translationY = dp(120).toFloat()
+        r.animate().alpha(1f).translationY(0f).setDuration(200).start()
+    }
+
+    private fun navBar(): Int {
+        val res = ctx.resources
+        var id = res.getIdentifier("navigation_bar_gesture_height", "dimen", "android")
+        if (id <= 0) id = res.getIdentifier("navigation_bar_height", "dimen", "android")
+        return if (id > 0) res.getDimensionPixelSize(id) else 0
+    }
+
+    private fun tv(text: String, sp: Float, color: Int, bold: Boolean = false): TextView {
+        val t = TextView(ctx)
+        t.text = text
+        t.textSize = sp
+        t.setTextColor(color)
+        if (bold) t.typeface = Typeface.DEFAULT_BOLD
+        return t
+    }
+
+    private fun bg(color: Int, radius: Int): GradientDrawable {
+        val g = GradientDrawable()
+        g.cornerRadius = radius.toFloat()
+        g.setColor(color)
+        return g
+    }
+
+    private fun iconButton(res: Int, back: Int, tint: Int, size: Int, radius: Int, click: () -> Unit): ImageView {
+        val b = ImageView(ctx)
+        b.setImageResource(res)
+        b.setColorFilter(tint)
+        b.scaleType = ImageView.ScaleType.CENTER_INSIDE
+        b.setPadding(dp(size / 3), dp(size / 3), dp(size / 3), dp(size / 3))
+        b.background = bg(back, dp(radius))
+        b.setOnClickListener { click() }
+        return b
     }
 
     private fun render() {
         val r = root ?: return
         r.removeAllViews()
-        pills.clear()
-        val dark = Prefs.dark(ctx)
-        val bg = if (dark) 0xF01E1A2E.toInt() else 0xF2F7F3FF.toInt()
-        val fg = if (dark) Color.WHITE else 0xFF1B1730.toInt()
-        val track = if (dark) 0xFF3B3558.toInt() else 0xFFDAD3F0.toInt()
-        val fill = Prefs.barColor(ctx)
-        val pillH = minOf(ctx.dp(220), (ctx.resources.displayMetrics.heightPixels * 0.38f).toInt())
+        sliders.clear()
+        appSliders.clear()
+        val pal = Pal.of(Prefs.dark(ctx), Prefs.bar(ctx))
+        val rtl = Str.isAr
+        val am = Aud.am(ctx)
+        lastRinger = am.ringerMode
+        val route = Aud.route(ctx)
+        lastRoute = route.title()
+        r.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
 
-        val row = LinearLayout(ctx)
-        row.orientation = LinearLayout.HORIZONTAL
-        row.gravity = Gravity.CENTER_VERTICAL
+        val col = LinearLayout(ctx)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(dp(24), dp(28), dp(24), dp(16) + navBar())
 
-        fun column(label: String, pill: PillView, appIcon: View?, spacer: Boolean) {
-            val c = LinearLayout(ctx)
-            c.orientation = LinearLayout.VERTICAL
-            c.gravity = Gravity.CENTER_HORIZONTAL
-            c.setPadding(ctx.dp(7), 0, ctx.dp(7), 0)
-            if (appIcon != null) {
-                c.addView(appIcon, LinearLayout.LayoutParams(ctx.dp(28), ctx.dp(28)).apply { bottomMargin = ctx.dp(6) })
-            } else if (spacer) {
-                c.addView(View(ctx), LinearLayout.LayoutParams(ctx.dp(28), ctx.dp(34)))
-            }
-            c.addView(pill, LinearLayout.LayoutParams(ctx.dp(60), pillH))
-            val t = TextView(ctx)
-            t.text = label
-            t.setTextColor(fg)
-            t.textSize = 11f
-            t.maxLines = 1
-            t.ellipsize = TextUtils.TruncateAt.END
-            t.gravity = Gravity.CENTER
-            c.addView(t, LinearLayout.LayoutParams(ctx.dp(72), LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = ctx.dp(6) })
-            row.addView(c)
-        }
+        // Header: what is playing and where, plus the output switcher button.
+        val head = LinearLayout(ctx)
+        head.gravity = Gravity.CENTER_VERTICAL
+        val texts = LinearLayout(ctx)
+        texts.orientation = LinearLayout.VERTICAL
+        val p = playing
+        texts.addView(tv(if (p != null) Str.t("playing_on").replace("%1", p) else Str.t("audio_output"), 16f, pal.muted))
+        val devTitle = tv(route.title(), 22f, pal.label, true)
+        devTitle.setPaddingRelative(0, dp(4), 0, 0)
+        texts.addView(devTitle)
+        head.addView(texts, LinearLayout.LayoutParams(0, WC, 1f))
+        head.addView(
+            iconButton(if (route.isPhone) R.drawable.ic_speaker else R.drawable.ic_headphones, pal.fill, pal.onFill, 64, 20) {
+                Out.switcher(ctx); dismiss()
+            }, LinearLayout.LayoutParams(dp(64), dp(64)))
+        col.addView(head)
 
-        fun streamPill(s: Aud.StreamDef): PillView {
-            val p = PillView(ctx)
-            p.fillColor = fill
-            p.trackColor = track
-            p.icon = s.icon
-            p.value = Aud.fraction(ctx, s.id)
-            p.onChange = { v, _ ->
+        for (s in Aud.STREAMS) {
+            val label = tv(Str.t(s.key), 20f, pal.label)
+            label.setPaddingRelative(dp(2), dp(22), 0, dp(8))
+            col.addView(label)
+            val muted = s.id == AudioManager.STREAM_NOTIFICATION && am.ringerMode != AudioManager.RINGER_MODE_NORMAL
+            val row = LinearLayout(ctx)
+            row.gravity = Gravity.CENTER_VERTICAL
+            val sl = HSlider(ctx)
+            sl.pal = pal
+            sl.rtl = rtl
+            sl.isEnabled = !muted
+            sl.setIconRes(Aud.iconRes(s, am.ringerMode))
+            sl.value = Aud.fraction(ctx, s.id)
+            sl.onChange = { v, done ->
                 Aud.setFraction(ctx, s.id, v)
                 schedule()
+                if (done && s.id == AudioManager.STREAM_RING) h.post { render() }
             }
-            pills[s.id] = p
-            return p
+            sliders[s.id] = sl
+            row.addView(sl, LinearLayout.LayoutParams(0, dp(52), 1f))
+            if (s.id == AudioManager.STREAM_MUSIC) {
+                val lp = LinearLayout.LayoutParams(dp(52), dp(52))
+                lp.marginStart = dp(10)
+                row.addView(
+                    iconButton(if (appsOpen) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, pal.track, pal.onTrack, 52, 16) {
+                        appsOpen = !appsOpen
+                        schedule()
+                        render()
+                    }, lp)
+            }
+            col.addView(row)
+            if (s.id == AudioManager.STREAM_MUSIC && appsOpen) addApps(col, pal, rtl)
+            if (muted) {
+                val info = LinearLayout(ctx)
+                info.gravity = Gravity.CENTER_VERTICAL
+                info.setPaddingRelative(dp(4), dp(10), 0, 0)
+                val ic = ImageView(ctx)
+                ic.setImageResource(R.drawable.ic_info)
+                ic.setColorFilter(pal.muted)
+                info.addView(ic, LinearLayout.LayoutParams(dp(22), dp(22)))
+                val msg = tv(Str.t("ring_muted"), 14f, pal.muted)
+                msg.setPaddingRelative(dp(10), 0, 0, 0)
+                info.addView(msg)
+                col.addView(info)
+            }
         }
 
-        val shown = if (expanded) Aud.STREAMS else Aud.STREAMS.filter { it.id == focusStream }
-        for (s in shown) column(Str.t(s.key), streamPill(s), null, apps.isNotEmpty())
+        // Quick actions.
+        fun pill(res: Int, label: String, click: () -> Unit): View {
+            val c = LinearLayout(ctx)
+            c.orientation = LinearLayout.VERTICAL
+            val b = ImageView(ctx)
+            b.setImageResource(res)
+            b.setColorFilter(pal.onTrack)
+            b.scaleType = ImageView.ScaleType.CENTER_INSIDE
+            b.setPadding(0, dp(18), 0, dp(18))
+            b.background = bg(pal.track, dp(32))
+            b.setOnClickListener { click() }
+            c.addView(b, LinearLayout.LayoutParams(MP, dp(64)))
+            val t = tv(label, 14f, pal.muted)
+            t.gravity = Gravity.CENTER
+            t.setPadding(0, dp(8), 0, 0)
+            c.addView(t, LinearLayout.LayoutParams(MP, WC))
+            return c
+        }
+        val pills = LinearLayout(ctx)
+        pills.setPadding(0, dp(26), 0, 0)
+        val lp1 = LinearLayout.LayoutParams(0, WC, 1f)
+        lp1.marginEnd = dp(8)
+        pills.addView(pill(R.drawable.ic_devices, Str.t("out_switch")) { Out.switcher(ctx); dismiss() }, lp1)
+        val lp2 = LinearLayout.LayoutParams(0, WC, 1f)
+        lp2.marginStart = dp(8)
+        pills.addView(pill(R.drawable.ic_tune, Str.t("sound_settings")) { Out.sound(ctx); dismiss() }, lp2)
+        col.addView(pills)
 
-        run {
-            for (a in apps) {
-                val p = PillView(ctx)
-                p.fillColor = fill
-                p.trackColor = track
-                p.icon = "🔈"
-                p.value = Prefs.float(ctx, "av_${a.pkg}", 1f).coerceIn(0f, 1f)
-                var last = 0L
-                p.onChange = { v, done ->
-                    val now = System.currentTimeMillis()
-                    if (done || now - last > 60) {
-                        last = now
-                        Bg.io.execute { PerApp.setVolume(ctx, a.pkg, v) }
-                    }
-                    if (done) Prefs.setFloat(ctx, "av_${a.pkg}", v)
-                    schedule()
+        // Settings / Done.
+        val bottom = LinearLayout(ctx)
+        bottom.gravity = Gravity.CENTER_VERTICAL
+        bottom.setPadding(0, dp(24), 0, 0)
+        val st = tv(Str.t("settings"), 17f, pal.fill, true)
+        st.gravity = Gravity.CENTER
+        st.setPadding(dp(26), dp(14), dp(26), dp(14))
+        val stroke = GradientDrawable()
+        stroke.cornerRadius = dp(26).toFloat()
+        stroke.setColor(Color.TRANSPARENT)
+        stroke.setStroke(dp(2), pal.fill)
+        st.background = stroke
+        st.setOnClickListener { Out.app(ctx); dismiss() }
+        val dn = tv(Str.t("done"), 17f, pal.onFill, true)
+        dn.gravity = Gravity.CENTER
+        dn.setPadding(dp(30), dp(14), dp(30), dp(14))
+        dn.background = bg(pal.fill, dp(26))
+        dn.setOnClickListener { dismiss() }
+        bottom.addView(st)
+        bottom.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+        bottom.addView(dn)
+        col.addView(bottom)
+
+        val scroll = ScrollView(ctx)
+        scroll.isVerticalScrollBarEnabled = false
+        scroll.addView(col)
+        val sheet = FrameLayout(ctx)
+        val rad = dp(40).toFloat()
+        val sheetBg = GradientDrawable()
+        sheetBg.cornerRadii = floatArrayOf(rad, rad, rad, rad, 0f, 0f, 0f, 0f)
+        sheetBg.setColor(pal.sheet)
+        sheet.background = sheetBg
+        sheet.isClickable = true
+        sheet.addView(scroll)
+        r.addView(sheet, FrameLayout.LayoutParams(MP, WC))
+    }
+
+    // Per-app sliders, shown under Media when the arrow is opened.
+    private fun addApps(col: LinearLayout, pal: Pal.P, rtl: Boolean) {
+        if (apps.isEmpty()) {
+            val t = tv(Str.t(if (Sh.ready()) "no_apps" else "apps_need_shizuku"), 14f, pal.muted)
+            t.setPaddingRelative(dp(4), dp(10), 0, dp(2))
+            col.addView(t)
+            return
+        }
+        for (a in apps) {
+            val name = tv(a.label, 14f, pal.muted)
+            name.maxLines = 1
+            name.ellipsize = TextUtils.TruncateAt.END
+            name.setPaddingRelative(dp(4), dp(14), 0, dp(4))
+            col.addView(name)
+            val sl = HSlider(ctx)
+            sl.pal = pal
+            sl.rtl = rtl
+            sl.setAppIcon(try { ctx.packageManager.getApplicationIcon(a.pkg) } catch (_: Throwable) { null })
+            sl.value = PerApp.saved(ctx, a.pkg)
+            var last = 0L
+            sl.onChange = { v, done ->
+                val now = System.currentTimeMillis()
+                if (done || now - last > 60) {
+                    last = now
+                    Bg.io.execute { PerApp.setVolume(ctx, a.pkg, v) }
                 }
-                val icon = ImageView(ctx)
-                try { icon.setImageDrawable(ctx.packageManager.getApplicationIcon(a.pkg)) } catch (_: Throwable) { }
-                column(a.label, p, icon, false)
+                if (done) PerApp.save(ctx, a.pkg, v)
+                schedule()
             }
+            appSliders.add(sl)
+            col.addView(sl, LinearLayout.LayoutParams(MP, dp(48)))
         }
-
-        val more = TextView(ctx)
-        more.text = if (expanded) "‹" else "⋯"
-        more.textSize = 22f
-        more.gravity = Gravity.CENTER
-        more.setTextColor(fg)
-        more.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(track) }
-        more.setOnClickListener {
-            expanded = !expanded
-            schedule()
-            render()
-        }
-        row.addView(more, LinearLayout.LayoutParams(ctx.dp(40), ctx.dp(40)).apply {
-            marginStart = ctx.dp(6)
-            marginEnd = ctx.dp(2)
-        })
-
-        val scroll = HorizontalScrollView(ctx)
-        scroll.isHorizontalScrollBarEnabled = false
-        scroll.addView(row)
-        val card = FrameLayout(ctx)
-        card.setPadding(ctx.dp(10), ctx.dp(14), ctx.dp(10), ctx.dp(14))
-        card.elevation = ctx.dp(10).toFloat()
-        card.background = GradientDrawable().apply {
-            cornerRadius = ctx.dp(36).toFloat()
-            setColor(bg)
-        }
-        card.addView(scroll)
-        r.addView(card)
     }
 }
 
@@ -309,5 +490,9 @@ object PanelHost {
 
     fun refresh() {
         main.post { panel?.refresh() }
+    }
+
+    fun reload() {
+        main.post { panel?.reload() }
     }
 }
