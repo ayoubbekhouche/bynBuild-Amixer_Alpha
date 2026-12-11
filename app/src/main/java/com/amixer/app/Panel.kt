@@ -152,7 +152,7 @@ class Panel(private val ctx: Context) {
     private val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val h = Handler(Looper.getMainLooper())
     private var root: FrameLayout? = null
-    private var appsOpen = false
+    private var moreOpen = false
     private var apps: List<AppAudio> = emptyList()
     private var playing: String? = null
     private val sliders = LinkedHashMap<Int, HSlider>()
@@ -170,7 +170,7 @@ class Panel(private val ctx: Context) {
 
     fun show(@Suppress("UNUSED_PARAMETER") stream: Int) {
         Str.isAr = Prefs.arabic(ctx)
-        if (root == null) attach() else refresh()
+        if (root == null) { moreOpen = false; attach() } else refresh()
         schedule()
         loadApps()
     }
@@ -328,7 +328,9 @@ class Panel(private val ctx: Context) {
             }, LinearLayout.LayoutParams(dp(40), dp(40)))
         col.addView(head)
 
+        val primary = Aud.primaryStream(ctx)
         for (s in Aud.STREAMS) {
+            if (s.id != primary && !moreOpen) continue
             val label = tv(Str.t(s.key), 13f, pal.label)
             label.setPaddingRelative(dp(2), dp(10), 0, dp(2))
             col.addView(label)
@@ -348,18 +350,18 @@ class Panel(private val ctx: Context) {
             }
             sliders[s.id] = sl
             row.addView(sl, LinearLayout.LayoutParams(0, dp(36), 1f))
-            if (s.id == AudioManager.STREAM_MUSIC) {
+            if (s.id == primary) {
                 val lp = LinearLayout.LayoutParams(dp(36), dp(36))
                 lp.marginStart = dp(8)
                 row.addView(
-                    iconButton(if (appsOpen) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, pal.track, pal.onTrack, 36, 12) {
-                        appsOpen = !appsOpen
+                    iconButton(if (moreOpen) R.drawable.ic_chevron_up else R.drawable.ic_more, pal.track, pal.onTrack, 36, 12) {
+                        moreOpen = !moreOpen
                         schedule()
                         render()
                     }, lp)
             }
             col.addView(row)
-            if (s.id == AudioManager.STREAM_MUSIC && appsOpen) addApps(col, pal, rtl)
+            if (s.id == AudioManager.STREAM_MUSIC && s.id == primary) addApps(col, pal, rtl)
             if (muted) {
                 val info = LinearLayout(ctx)
                 info.gravity = Gravity.CENTER_VERTICAL
@@ -444,6 +446,7 @@ class Panel(private val ctx: Context) {
     // Per-app sliders, shown under Media when the arrow is opened.
     private fun addApps(col: LinearLayout, pal: Pal.P, rtl: Boolean) {
         if (apps.isEmpty()) {
+            if (!moreOpen) return
             val t = tv(Str.t(if (Sh.ready()) "no_apps" else "apps_need_shizuku"), 12f, pal.muted)
             t.setPaddingRelative(dp(4), dp(6), 0, dp(2))
             col.addView(t)
